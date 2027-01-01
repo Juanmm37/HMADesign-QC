@@ -914,8 +914,9 @@ let _isSaving=false; // true during saveAndExit/autoSync — prevents cloudLoad 
 let _lastPollOk=null; // timestamp of last successful cloudLoadMixes
 let _connStatusTimer=null;
 
+// Resolves true only when the cloud accepted the save
 async function cloudSaveMix(mix){
-  if(!mix||!mix.id)return;
+  if(!mix||!mix.id)return false;
   try{
     // Use mix.updatedAt so Supabase updated_at matches local — prevents perpetual re-download loop
     const ts=mix.updatedAt||new Date().toISOString();
@@ -923,9 +924,9 @@ async function cloudSaveMix(mix){
       method:'POST',
       body:JSON.stringify({id:mix.id,data:mix,updated_at:ts,updated_by:currentUser?.email||'unknown'})
     });
-    if(!res.ok){const t=await res.text();console.warn('Cloud save error:',res.status,t);showSyncBadge('⚠ Sync error');return;}
-    showSyncBadge('✓ Synced');
-  }catch(e){console.warn('Cloud save failed:',e);showSyncBadge('⚠ Offline');}
+    if(!res.ok){const t=await res.text();console.warn('Cloud save error:',res.status,t);showSyncBadge('⚠ Sync error');return false;}
+    showSyncBadge('✓ Synced');return true;
+  }catch(e){console.warn('Cloud save failed:',e);showSyncBadge('⚠ Offline');return false;}
 }
 
 async function cloudSaveAggLib(year,entries){
@@ -4997,7 +4998,9 @@ function saveMix(status){
     createdAt:ms.createdAt||now.toISOString(),updatedAt:now.toISOString()};
   const idx=db.mixes.findIndex(m=>m.id===id);
   if(idx>=0)db.mixes[idx]=mix;else db.mixes.push(mix);
-  saveDB();cloudSaveMix(mix);alert('Saved!');
+  saveDB();
+  // alert() freezes the page, so wait for the cloud's answer before showing it
+  cloudSaveMix(mix).then(ok=>alert(ok?'Saved!':'Saved on this computer only. It did not reach the cloud: check your connection and sign-in, then save again.'));
   ms={step:1,info:{},slots:{},trials:[],notes:'',innerTab:'workflow'};
   showView('records');
 }
